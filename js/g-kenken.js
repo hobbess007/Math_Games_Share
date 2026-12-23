@@ -66,7 +66,9 @@ MMG.games.push({
     for (const cg of cages) if (cg.op === '') { const [r, c] = cg.cells[0]; vals[r][c] = cg.target; cg.fixed = true; }
     let sel = null, mistakes = 0, over = false;
     // tint each cage a jewel color, never the same as a cage next to it
-    const JEWELS = ['#f3e5ff', '#e1f0ff', '#e3f6e5', '#fff1dc', '#ffe4ec', '#dff7f7'];
+    // cage tints; the Star Shop can swap in other sets
+    const JEWELS = { ocean: ['#d4f3fa', '#c9e7ff', '#d8f7ee', '#e0ecff', '#c8f0f5', '#e4f6ff'], candy: ['#ffd9ea', '#fff0c2', '#ead9ff', '#ffe0d1', '#d9f2ff', '#fde2ff'],
+      forest: ['#dff0d0', '#f0ead2', '#d3ecd9', '#ece2c8', '#e5f3c4', '#d9e8d0'] }[Shop.skin('kenken').color] || ['#f3e5ff', '#e1f0ff', '#e3f6e5', '#fff1dc', '#ffe4ec', '#dff7f7'];
     cages.forEach((cg, i) => {
       const near = new Set();
       for (const [r, c] of cg.cells) for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){
@@ -98,7 +100,13 @@ MMG.games.push({
     for (let k = 1; k <= N; k++) pad.append(el('button', { onclick: () => put(k) }, String(k)));
     pad.append(el('button', { class: 'del', onclick: () => put(0), style: N === 3 ? { gridColumn: 'span 3' } : { gridColumn: 'span 2' } }, '⌫ Erase'));
     pad.append(el('button', { class: 'hint', onclick: hint, style: N === 3 ? { gridColumn: 'span 3' } : { gridColumn: 'span 2' } }, '💡 Hint'));
-    stage.append(el('div', { class: 'play' }, board, el('div', { class: 'side' }, el('div', { class: 'prompt', style: { fontSize: '20px' } }, `Use 1 to ${N} in every row and column`), pad)));
+    // Star Shop adventure: escape the vault. Every solved cage pops a lock, and the last one opens the door.
+    const vault = Shop.skin('kenken').look === 'vault';
+    const lockCount = cages.filter(cg => cg.op !== '').length;
+    const locks = el('div', { class: 'advLocks' });
+    const door = el('div', { class: 'advVault' }); door.innerHTML = ADV_ART.vault;
+    const paintLocks = () => { if (!vault) return; locks.innerHTML = ''; for (let i = 0; i < lockCount; i++) locks.append(el('span', { class: i < solvedCages.size ? 'open' : '' }, i < solvedCages.size ? '🔓' : '🔒')); };
+    stage.append(el('div', { class: 'play' }, board, el('div', { class: 'side' }, ...(vault ? [door] : []), el('div', { class: 'prompt', style: { fontSize: '20px' } }, vault ? `Use 1 to ${N} in every row and column to open the locks` : `Use 1 to ${N} in every row and column`), ...(vault ? [locks] : []), pad)));
 
     let hints = 0;
     function hint(){
@@ -137,6 +145,7 @@ MMG.games.push({
     }
     // a little celebration each time a whole cage is right
     const solvedCages = new Set();
+    paintLocks();
     function cagePops(){
       const d = dupes();
       cages.forEach((cg, i) => {
@@ -150,6 +159,7 @@ MMG.games.push({
           Sound.play('good');
         } else if (cageOk(cg, vals) !== true) solvedCages.delete(i);
       });
+      paintLocks();
     }
     let badCages = new Set();
     function paint(){
@@ -166,7 +176,9 @@ MMG.games.push({
     function check(){
       badCages = new Set(cages.map((cg, i) => cageOk(cg, vals) === false ? i : -1).filter(i => i >= 0));
       const ok = !dupes().size && !badCages.size;
-      if (ok){ over = true; sel = null; paint(); cheerAt = centerOf(grid); cheer('great'); setTimeout(() => ctx.finish(starsFromMistakes(mistakes + Math.floor(hints / 2), 0, 2), 'Every row, column and cage works!'), 900); return; }
+      if (ok){ over = true; sel = null; paint(); cheerAt = centerOf(grid); cheer('great', vault ? 'The vault is open!' : undefined);
+        if (vault){ solvedCages.clear(); cages.forEach((cg, i) => cg.op !== '' && solvedCages.add(i)); paintLocks(); door.classList.add('open'); }
+        setTimeout(() => ctx.finish(starsFromMistakes(mistakes + Math.floor(hints / 2), 0, 2), vault ? 'You opened every lock and escaped the vault!' : 'Every row, column and cage works!'), vault ? 1800 : 900); return; }
       mistakes++; paint(); cheer('try', 'Something does not fit yet');
       setTimeout(() => { badCages = new Set(); paint(); }, 2500);
     }
